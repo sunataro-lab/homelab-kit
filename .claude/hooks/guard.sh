@@ -38,7 +38,6 @@ export MSYS2_ARG_CONV_EXCL='*'
 
 HOOK_DIR="${BASH_SOURCE[0]%/*}"
 [ "$HOOK_DIR" = "${BASH_SOURCE[0]}" ] && HOOK_DIR="."
-STATE_DIR="${HOOK_DIR}/../state"
 TREE_JQ="guard-tree.jq"   # HOOK_DIR に cd してから相対パスで渡す（ネイティブの jq は /c/… を読めない）
 
 payload="$(cat)"
