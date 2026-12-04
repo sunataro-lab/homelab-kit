@@ -1,0 +1,157 @@
+# ガード（.claude/hooks/guard.sh）の回帰テストと、シェルスクリプトの静的検査を push のたびに流す。
+# クラウドセッションでガードやスキル・hosts/ のスクリプトを直したときに、壊していないかを確かめるため。
+# 秘密は使わない。読むだけで、リポジトリには書き込まない。
+name: ガードのテストとシェルの検査
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guard-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      # クラウド環境のセットアップスクリプトと同じ版に揃える
+      - name: shfmt と jq と shellcheck を用意する
+        run: |
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.14.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          if ! command -v jq >/dev/null || ! command -v shellcheck >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y jq shellcheck
+          fi
+
+      - name: 版を表示する
+        run: |
+          shfmt --version
+          jq --version
+          shellcheck --version | head -2
+
+      - name: ガードの回帰テスト
+        run: bash .claude/hooks/tests/run.sh
+
+      - name: Notion 書き込みの止めの試験
+        run: bash .claude/hooks/tests/notion-secret-run.sh
+
+      - name: 日本語チェックの試験
+        run: bash .claude/hooks/tests/japanese-run.sh
+
+      - name: 留守番モードの試験
+        run: bash .claude/hooks/tests/autopilot-run.sh
+
+      # 先頭行が sh / bash のシバンのファイルと *.sh を対象にする。
+      # tests/fixtures/ はガードに読ませる入力の断片（スクリプトではない）なので外す
+      - name: shellcheck（warning 以上で止める）
+        env:
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          files=()
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              .claude/hooks/tests/fixtures/*) ;;
+              *.sh) files+=("$f") ;;
+              *) head -n1 -- "$f" | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' && files+=("$f") ;;
+            esac
+          done < <(git ls-files)
+          printf '対象: %s\n' "${files[@]}"
+          shellcheck -S warning -- "${files[@]}"
+
+      # Mac の /bin/bash 3.2 は、$d） のように変数のすぐあとに続く全角の文字のバイトを変数名の続きと読み、
+      # set -u で落ちる。フックは終了コード 1 だと「止める」にならず、コマンドが通る（2026-11-22 の test-macos で発覚）。
+      # 変数のあとに全角の文字を続けるときは ${d} と書く。
+      # hosts/ は実機（Debian の bash 5）で動くものの控えなので外す（控えだけ書き換えると実機とずれる）
+      - name: 変数の直後の全角の文字（bash 3.2 で落ちる形）
+        run: |
+          bad=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              .claude/hooks/tests/fixtures/*|hosts/*) continue ;;
+              *.sh) ;;
+              *) head -n1 -- "$f" | grep -qE '^#!.*[/ ](ba)?sh([[:space:]]|$)' || continue ;;
+            esac
+            if perl -ne 'if (/\$[A-Za-z_]\w*(?=[\x80-\xff])/) { print "$ARGV:$.: $_"; $hit = 1 } END { exit($hit ? 1 : 0) }' "$f"; then :; else bad=1; fi
+          done < <(git ls-files)
+          [ "$bad" -eq 0 ] || { echo "変数のすぐあとに全角の文字があります。\${名前} の形にしてください"; exit 1; }
+
+  # Mac の手元端末でガードを動かすための試験（2026-11-22）。
+  # Mac は grep・sed・base64 が BSD 版、/bin/bash が 3.2 なので、Linux で通っても Mac で通るとは限らない。
+  # ガードは Mac 標準の /bin/bash で動かす（フックの bash が brew の bash になるとは限らないため）。
+  # 必要なもの（jq・shfmt・coreutils）は、手元の Mac で brew で入れるものに合わせる
+  test-macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: shfmt と jq と coreutils を用意する
+        run: |
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.14.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          brew list jq >/dev/null 2>&1 || brew install jq
+          brew list coreutils >/dev/null 2>&1 || brew install coreutils
+
+      - name: 版と、ガードが選ぶ道具を表示する
+        run: |
+          /bin/bash --version | head -1
+          locale
+          shfmt --version
+          jq --version
+          command -v grep sed base64 realpath grealpath ggrep timeout gtimeout || true
+          # ガードの grep_ok と同じ確かめ方。標準の grep が \b を解すか
+          if printf 'x rm -rf y' | /usr/bin/grep -Eq '\brm[[:space:]]' && ! printf 'xrm -rf y' | /usr/bin/grep -Eq '\brm[[:space:]]'; then
+            echo "/usr/bin/grep は \\b を解す"
+          else
+            echo "/usr/bin/grep は \\b を解さない（ガードは ggrep を使うか、止める）"
+          fi
+
+      # bash 3.2 だけが読み違える構文がある（コマンド置換の中のヒアドキュメントのクォートなど。2026-11-22）。
+      # 構文エラーは終了コード 2 で、フックでは「止める」と区別がつかないので、先に構文だけを確かめる
+      - name: 構文の確認（/bin/bash 3.2 の -n）
+        run: |
+          bad=0
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              .claude/hooks/tests/fixtures/*|hosts/*) continue ;;
+              *.sh) ;;
+              *) head -n1 -- "$f" | grep -qE '^#!.*[/ ]bash([[:space:]]|$)' || continue ;;
+            esac
+            /bin/bash -n "$f" || { echo "構文エラー: $f"; bad=1; }
+          done < <(git ls-files)
+          [ "$bad" -eq 0 ]
+
+      - name: ガードの回帰テスト（/bin/bash 3.2）
+        run: GUARD_BASH=/bin/bash bash .claude/hooks/tests/run.sh
+
+      - name: Notion 書き込みの止めの試験（/bin/bash 3.2）
+        run: GUARD_BASH=/bin/bash bash .claude/hooks/tests/notion-secret-run.sh
+
+      - name: 日本語チェックの試験（/bin/bash 3.2）
+        run: GUARD_BASH=/bin/bash bash .claude/hooks/tests/japanese-run.sh
+
+      - name: 留守番モードの試験（/bin/bash 3.2）
+        run: /bin/bash .claude/hooks/tests/autopilot-run.sh

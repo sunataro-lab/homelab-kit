@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自宅鯖のラックと配線</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400;600&family=Zen+Kaku+Gothic+New:wght@700;900&display=swap">
+<style>
+/* 設計図の紙（青みの灰）に、鋼の灰のラックと、配線札の黄色を一点だけ。VLAN の色は意味の色として別に持つ */
+:root {
+  --paper: #e9edf1;
+  --panel: #ffffff;
+  --ink: #16212c;
+  --muted: #5a6876;
+  --line: #ccd4dc;
+  --steel: #7a8794;
+  --signal: #f2b600;
+  --ok: #15803d;
+  --warn: #b45309;
+  --bad: #b91c1c;
+  --grid: rgba(22, 33, 44, 0.06);
+  --font-display: 'Zen Kaku Gothic New', 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --font-body: 'BIZ UDPGothic', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', 'Menlo', monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1318; --panel: #151c23; --ink: #e5ecf2; --muted: #93a2b1; --line: #2a3541;
+    --steel: #8f9caa; --signal: #ffc933; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+    --grid: rgba(229, 236, 242, 0.05); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1318; --panel: #151c23; --ink: #e5ecf2; --muted: #93a2b1; --line: #2a3541;
+  --steel: #8f9caa; --signal: #ffc933; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+  --grid: rgba(229, 236, 242, 0.05); color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 14px/1.55 var(--font-body); display: grid; grid-template-rows: auto auto 1fr; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* ---- 上の帯 ---- */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font: 900 19px/1.2 var(--font-display); letter-spacing: 0.04em; margin: 0; text-wrap: balance; }
+header h1 small { display: block; font: 400 11px/1.3 var(--font-body); letter-spacing: 0; color: var(--muted); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; padding: 5px 12px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+.tool { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 12px; }
+.tool:hover, .seg button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.seg button[aria-pressed="true"]:hover { background: var(--ink); }
+.tool.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+.spacer { flex: 1; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+.chip b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.chip.ok { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.chip.warn { border-color: var(--warn); color: var(--warn); }
+.chip.bad { border-color: var(--bad); color: var(--bad); }
+
+.notice { display: flex; gap: 10px; align-items: baseline; padding: 6px 16px; font-size: 12.5px; background: color-mix(in srgb, var(--signal) 22%, var(--panel)); border-bottom: 1px solid var(--line); }
+.notice[hidden] { display: none; }
+
+/* ---- 本体 ---- */
+main { display: grid; grid-template-columns: 250px minmax(0, 1fr) 380px; min-height: 0; }
+aside, .side { background: var(--panel); min-height: 0; overflow: auto; }
+aside { border-right: 1px solid var(--line); padding: 12px; display: grid; gap: 16px; align-content: start; }
+.side { border-left: 1px solid var(--line); display: grid; grid-template-rows: auto 1fr; }
+h2 { font: 700 13px/1.3 var(--font-display); letter-spacing: 0.08em; margin: 0 0 8px; color: var(--muted); }
+h3 { font: 700 15px/1.35 var(--font-display); margin: 0 0 6px; text-wrap: balance; }
+.tray { display: grid; gap: 6px; }
+.tray-item { display: grid; grid-template-columns: 10px 1fr; gap: 8px; align-items: center; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; cursor: grab; user-select: none; touch-action: none; background: var(--panel); }
+.tray-item .sw { width: 10px; height: 26px; border-radius: 3px; }
+.tray-item.fresh { border-color: var(--signal); border-style: solid; box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 35%, transparent); }
+.tray-item small { display: block; color: var(--muted); font-size: 11.5px; }
+.tray-empty { color: var(--muted); font-size: 12.5px; }
+#addDevice { display: grid; gap: 10px; }
+.add-head { font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
+.add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg button { white-space: nowrap; }
+.add-grid button { text-align: left; font-size: 12px; line-height: 1.35; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.legend-kind { display: inline-flex; align-items: center; gap: 4px; }
+.icon { display: inline-block; vertical-align: -1px; margin-right: 4px; border-radius: 1px; }
+.icon.rj { width: 11px; height: 9px; background: #d4dae0; border: 1px solid #555; }
+.icon.sfp { width: 14px; height: 9px; background: #1f2937; border: 2px solid #9ca3af; }
+.btn.ghost { color: var(--muted); }
+.unk-note { color: var(--warn); }
+
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background:
+  linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 24px 24px,
+  linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 24px 24px, var(--paper); }
+#svg2d { width: 100%; height: 100%; display: block; touch-action: none; }
+#view3d { position: absolute; inset: 0; }
+#view3d[hidden], #svg2d[hidden] { display: none; }
+/* 3D では方眼を描かない（3D の床の方眼と二重になって見づらいため） */
+.stage.is3d, .stage.islist { background: var(--paper); }
+#listView { position: absolute; inset: 0; overflow: auto; padding: 16px 16px 60px; background: var(--paper); }
+#listView[hidden] { display: none; }
+.list-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; margin-bottom: 10px; }
+.list-head h2 { font-size: 16px; color: var(--ink); margin: 0; }
+.list-head input { margin-left: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; background: var(--panel); color: var(--ink); min-width: 220px; }
+.list-scroll { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.list-tbl td, .list-tbl th { padding: 6px 8px; }
+.list-tbl tr.sel td { background: color-mix(in srgb, var(--signal) 18%, transparent); }
+.list-tbl .sw { display: inline-block; width: 10px; height: 14px; border-radius: 2px; vertical-align: -2px; }
+.stage-tools[hidden] { display: none; }
+.stage-tools { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.stage-tools button { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); }
+.hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 4px 10px; border-radius: 6px; max-width: 70%; }
+.hint.active { color: var(--ink); background: color-mix(in srgb, var(--signal) 35%, var(--panel)); }
+
+/* SVG の中 */
+.rack-post { fill: var(--steel); }
+.rack-plate { fill: color-mix(in srgb, var(--steel) 70%, var(--panel)); }
+.rack-name { fill: var(--ink); font: 700 34px var(--font-display); }
+.rack-dim { fill: var(--muted); font: 22px var(--font-mono); }
+.u-num { fill: var(--muted); font: 16px var(--font-mono); }
+.floor { stroke: var(--steel); stroke-width: 4; }
+.outside-area { fill: none; stroke: var(--line); stroke-width: 3; stroke-dasharray: 18 12; }
+.outside-label { fill: var(--muted); font: 26px var(--font-body); }
+.dev { cursor: grab; }
+.dev rect.body { stroke: var(--ink); stroke-width: 2; }
+.dev.sel rect.body { stroke: var(--signal); stroke-width: 7; }
+.dev.down rect.body { opacity: 0.45; }
+.dev-tag { fill: var(--ink); font: 700 20px var(--font-body); }
+.dev-tag-in { fill: #fff; font: 700 18px var(--font-body); }
+.port, .socket, .inlet, .slot { cursor: pointer; }
+.pi { stroke: rgba(0,0,0,.55); stroke-width: 1; }
+.port:hover .pi, .socket:hover .pi, .inlet:hover .pi { stroke: var(--signal); stroke-width: 3; }
+.pend { stroke: var(--signal); stroke-width: 3.5; }
+.port-label { fill: #fff; font: 600 6.5px var(--font-mono); opacity: .85; pointer-events: none; }
+.deco-text { fill: rgba(255,255,255,.75); font: 700 9px var(--font-body); pointer-events: none; }
+.deco-text.small { font-size: 7px; font-weight: 400; }
+.handle { fill: var(--signal); stroke: var(--ink); stroke-width: 2; cursor: move; }
+.handle.far { fill-opacity: .45; stroke-dasharray: 3 2; }
+.cable-hit { cursor: pointer; }
+.cable.hidden { opacity: .3; stroke-dasharray: 12 10; }
+.cable { fill: none; stroke-linecap: round; cursor: pointer; }
+.cable.down { stroke-dasharray: 14 10; opacity: 0.6; }
+.cable.assumed { stroke-dasharray: 26 10; }
+.cable-hl { fill: none; stroke: var(--signal); stroke-width: 20; stroke-linecap: round; opacity: 0.75; }
+.cable-sel { fill: none; stroke: var(--signal); stroke-width: 16; stroke-linecap: round; }
+.ghost rect { fill: none; stroke-width: 5; stroke-dasharray: 12 8; }
+.movable { cursor: move; }
+.io-area { fill: none; stroke: var(--signal); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.behind-outline rect { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 8 5; opacity: .7; }
+.behind-outline text { fill: var(--ink); font: 700 11px var(--font-body); opacity: .75; }
+.dev.behind rect.body { opacity: .78; stroke-dasharray: 8 5; }
+.dev.side-dev rect.body { fill-opacity: .82; }
+.tick { fill: #0b0f14; pointer-events: none; }
+.cable-jump path:not(.cable-hit) { fill: none; stroke-width: 3; stroke-dasharray: 8 7; opacity: .75; }
+.cable-jump circle { fill: var(--panel); stroke-width: 3; }
+.cable-jump.sel path:not(.cable-hit), .cable-jump.hl path:not(.cable-hit) { stroke: var(--signal); stroke-width: 6; opacity: 1; }
+.cable-jump { cursor: pointer; }
+/* ベルクロ（束ねた所） */
+.velcro rect { fill: #1f2937; stroke: #9ca3af; stroke-width: 1.2; }
+.velcro.power rect { fill: #292524; stroke: #d6d3d1; }
+.velcro line { stroke: #6b7280; stroke-width: 1.5; stroke-dasharray: 2 2; }
+/* ケーブルを選んだときの両端の札 */
+.end-pop { pointer-events: none; }
+.end-pop rect { fill: var(--panel); stroke: var(--signal); stroke-width: 2.5; filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); }
+.end-pop text { fill: var(--ink); font-family: var(--font-body); }
+.end-pop text.there { font-weight: 700; }
+.end-pop line { stroke: var(--signal); stroke-width: 2.5; }
+.end-pop circle { fill: var(--signal); stroke: var(--ink); stroke-width: 1.5; }
+.pop3d { position: absolute; left: 0; top: 0; pointer-events: none; background: var(--panel); border: 2px solid var(--signal); border-radius: 8px; padding: 4px 8px; font-size: 12px; line-height: 1.45; white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.pop3d b { font-weight: 700; }
+.pop3d[hidden] { display: none; }
+.tick.inlet, .tick.socket { fill: #57534e; }
+.side-mark { fill: var(--muted); font: 700 22px var(--font-body); }
+.side-tag { font-size: 14px; }
+.spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.spec-grid .li-check { grid-column: 1 / -1; }
+.ghost text { font: 700 22px var(--font-body); }
+
+/* ---- 右の欄 ---- */
+.tabs { display: flex; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.tabs button { flex: 1; border: 0; background: transparent; padding: 10px 6px; border-bottom: 3px solid transparent; }
+.tabs button[aria-selected="true"] { border-bottom-color: var(--ink); font-weight: 700; }
+.panel { padding: 14px; display: grid; gap: 16px; align-content: start; overflow: auto; }
+.card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 10px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+label.f { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+label.f input, label.f select, label.f textarea, .tbl input, .tbl select { border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; background: var(--panel); color: var(--ink); min-width: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.tbl th { text-align: left; color: var(--muted); font-weight: 400; font-size: 11.5px; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.tbl td { padding: 3px 4px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); vertical-align: middle; }
+.tbl input { width: 100%; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; }
+.btn.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); }
+.btn.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+.note { font-size: 12px; color: var(--muted); }
+.tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
+.tag.unk { border-color: var(--warn); color: var(--warn); }
+.list { display: grid; gap: 8px; }
+.li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; display: grid; gap: 6px; }
+.li-head { display: flex; align-items: center; gap: 4px; }
+.li-no { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 6px; background: var(--ink); color: var(--panel); font-size: 12px; }
+.li-title { flex: 1; font-size: 12.5px; font-weight: 700; overflow-wrap: anywhere; }
+.li-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
+.li-body .wide, .li-body .li-check { grid-column: 1 / -1; }
+.li-body label.f input, .li-body label.f select { width: 100%; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.tile .n { font: 600 22px/1.1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.tile .l { font-size: 11.5px; color: var(--muted); }
+.tile.bad { border-left: 5px solid var(--bad); }
+.tile.warn { border-left: 5px solid var(--warn); }
+.tile.ok { border-left: 5px solid var(--ok); }
+.result { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); }
+.result.ok { border-left: 6px solid var(--ok); }
+.result.bad { border-left: 6px solid var(--bad); }
+.result ol { margin: 6px 0 0; padding-left: 20px; font-size: 12.5px; }
+.checks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.checks li { display: grid; grid-template-columns: 48px 1fr; gap: 8px; font-size: 12.5px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+.lv { font-size: 11px; font-weight: 700; text-align: center; border-radius: 6px; padding: 1px 0; align-self: start; }
+.lv.error { background: var(--bad); color: #fff; }
+.lv.warn { background: var(--warn); color: #fff; }
+.lv.info { background: color-mix(in srgb, var(--muted) 25%, transparent); }
+.matrix { border-collapse: collapse; font-size: 11px; }
+.matrix th { font-weight: 400; color: var(--muted); padding: 2px 4px; white-space: nowrap; text-align: right; }
+.matrix th.c { writing-mode: vertical-rl; text-align: left; height: 110px; }
+.matrix td { width: 20px; height: 20px; text-align: center; border: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.matrix td.y { background: color-mix(in srgb, var(--ok) 30%, transparent); }
+.matrix td.n { background: color-mix(in srgb, var(--bad) 22%, transparent); }
+.matrix td.s { background: var(--line); }
+textarea.json { width: 100%; min-height: 180px; font: 12px/1.4 var(--font-mono); border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--panel); color: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; }
+.legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+.vlan-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+
+@media (max-width: 1100px) {
+  main { grid-template-columns: 210px minmax(0, 1fr) 330px; }
+}
+@media (max-width: 860px) {
+  body { grid-template-rows: auto auto auto; }
+  main { grid-template-columns: 1fr; }
+  .stage { height: 62vh; }
+  aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  .side { border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>自宅鯖のラックと配線<small id="docTitle">台帳から取り込んだ機器を置いて、つないで、通るかを試す</small></h1>
+  <div class="seg" role="group" aria-label="表示">
+    <button id="vFront" aria-pressed="true">正面図</button><button id="vRear" aria-pressed="false">背面図</button><button id="vLeft" aria-pressed="false" title="左から見た図（右が前）">左側面</button><button id="vRight" aria-pressed="false" title="右から見た図（左が前）">右側面</button><button id="v3d" aria-pressed="false">立体（3D）</button><button id="vList" aria-pressed="false">機器一覧</button>
+  </div>
+  <div class="seg" role="group" aria-label="操作">
+    <button id="mSelect" aria-pressed="true">選ぶ・動かす</button><button id="mCable" aria-pressed="false">LAN の配線</button><button id="mPower" aria-pressed="false">電源の配線</button>
+  </div>
+  <button class="tool" id="outage" aria-pressed="false" title="壁のコンセントの給電を止める（UPS に載せた機器だけ動く）">停電にする</button>
+  <button class="tool" id="auto" title="未設置の機器を空いている場所へ並べる">未設置を自動で並べる</button>
+  <span class="spacer"></span>
+  <div class="chips" id="summaryChips" aria-live="polite"></div>
+</header>
+<div class="notice" id="notice"><b>配置は例です。</b><span id="noticeText">台帳には置き場所・寸法・消費電力が無いので、自動で並べています。実物に合わせて動かしてください。</span><button class="btn" id="noticeClose">閉じる</button></div>
+<main>
+  <aside>
+    <section>
+      <h2>未設置の機器</h2>
+      <div class="tray" id="tray"></div>
+      <p class="note">ラックや「ラックの外」へドラッグして置く。シミュレーションには未設置の機器も入る。</p>
+    </section>
+    <section>
+      <h2>機器を足す</h2>
+      <div id="addDevice"></div>
+      <p class="note">汎用の型（実在の機種ではない）。ポートの数・形（卓上 / 1U）・拡張スロットの数と高さ・コンセントの口の数などは、足したあとに右の「構成」で決める。拡張カード（NIC）は「拡張スロット」から挿す。台帳から取り込んだ機器（ルータ・スイッチ・ハイパーバイザなど）は台帳にある台数だけ取り込む（消したら「保存・読込」の「台帳の機器を戻す」）。</p>
+    </section>
+    <section>
+      <h2>ラックを足す</h2>
+      <div class="row">
+        <button class="btn" id="addShelf">スチールラック</button>
+        <button class="btn" id="addU19">19 インチラック</button>
+      </div>
+    </section>
+    <section>
+      <h2>線と色</h2>
+      <div class="legend" id="legend"></div>
+    </section>
+  </aside>
+  <section class="stage" id="stage">
+    <svg id="svg2d" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ラックの正面図"></svg>
+    <div id="view3d" hidden></div>
+    <div id="listView" hidden></div>
+    <div class="hint" id="hint"></div>
+    <div class="stage-tools" id="stageTools">
+      <button id="zoomIn" title="拡大" aria-label="拡大">＋</button>
+      <button id="zoomOut" title="縮小" aria-label="縮小">－</button>
+      <button id="zoomFit" title="全体を表示" aria-label="全体を表示">⤢</button>
+    </div>
+  </section>
+  <section class="side">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tabSel" aria-selected="true">選んだもの</button>
+      <button role="tab" id="tabSim" aria-selected="false">通信を試す</button>
+      <button role="tab" id="tabChk" aria-selected="false">確認</button>
+      <button role="tab" id="tabData" aria-selected="false">保存・読込</button>
+    </div>
+    <div class="panel" id="panel"></div>
+  </section>
+</main>
+<script src="homelab-network.js"></script>
+<script src="sim.js"></script>
+<script src="catalog.js"></script>
+<script src="model.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="view2d.js"></script>
+<script src="view3d.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

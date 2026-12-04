@@ -1,0 +1,112 @@
+{
+  "defaultMode": "plan",
+  "env": {
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "0",
+    "MSYS_NO_PATHCONV": "1"
+  },
+  "enabledPlugins": {
+    "security-guidance@claude-plugins-official": true
+  },
+  "permissions": {
+    "deny": [
+      "Edit(/.claude/state/**)",
+      "Bash(rmdir *)",
+      "Bash(mkfs*)",
+      "Bash(dd *)",
+      "Bash(chmod 700 *)",
+      "Bash(chmod 600 *)",
+      "Bash(qm destroy *)",
+      "Bash(pct destroy *)",
+      "Bash(pvesm remove *)",
+      "Bash(exportfs *)",
+      "Bash(systemctl disable *)",
+      "Bash(systemctl mask *)",
+      "PowerShell(Remove-Item *)",
+      "Read(~/.ssh/id_*)",
+      "Read(~/.ssh/*_key)"
+    ],
+    "ask": [
+      "Bash(scp *)",
+      "Bash(rsync *)",
+      "Bash(systemctl *)",
+      "Bash(apt *)",
+      "Bash(pvesm *)",
+      "Bash(vzdump *)",
+      "Bash(qmrestore *)",
+      "Bash(pct restore *)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * date *-s*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * -s *)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * -t *)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * -X*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * -o *)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * -S *)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --smart*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --test*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --set*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --offlineauto*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --saveauto*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * smartctl * --abort*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * pvesh get */agent/*)",
+      "Bash(/c/Windows/System32/OpenSSH/ssh.exe * pvesh get */file-restore/*)",
+      "Bash(/usr/bin/ssh * date *-s*)",
+      "Bash(/usr/bin/ssh * smartctl * -s *)",
+      "Bash(/usr/bin/ssh * smartctl * -t *)",
+      "Bash(/usr/bin/ssh * smartctl * -X*)",
+      "Bash(/usr/bin/ssh * smartctl * -o *)",
+      "Bash(/usr/bin/ssh * smartctl * -S *)",
+      "Bash(/usr/bin/ssh * smartctl * --smart*)",
+      "Bash(/usr/bin/ssh * smartctl * --test*)",
+      "Bash(/usr/bin/ssh * smartctl * --set*)",
+      "Bash(/usr/bin/ssh * smartctl * --offlineauto*)",
+      "Bash(/usr/bin/ssh * smartctl * --saveauto*)",
+      "Bash(/usr/bin/ssh * smartctl * --abort*)",
+      "Bash(/usr/bin/ssh * pvesh get */agent/*)",
+      "Bash(/usr/bin/ssh * pvesh get */file-restore/*)"
+    ],
+    "allow": [
+      "mcp__claude_ai_Notion__notion-fetch",
+      "mcp__claude_ai_Notion__notion-query-data-sources",
+      "mcp__claude_ai_Notion__notion-search",
+      "mcp__claude_ai_Notion__notion-create-pages",
+      "mcp__claude_ai_Notion__notion-update-page",
+      "mcp__context7__query-docs",
+      "mcp__context7__resolve-library-id"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.sh\"",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude_ai_Notion__notion-(create|update)-.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/notion-secret-guard.sh\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/autopilot-permission.sh\"",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  }
+}

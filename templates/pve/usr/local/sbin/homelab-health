@@ -1,0 +1,271 @@
+#!/bin/bash
+# 自宅鯖の定期点検（Proxmox VE のホスト用のひな形）。homelab-health.timer から 1 時間ごとに呼ばれる
+#
+# 異常の一覧が変わったとき（正常に戻ったときも含む）と、異常が続いている間は 24 時間ごとに root 宛てにメールする。
+# root 宛ては、PVE 8.1 以降なら proxmox-mail-forward 経由で PVE の通知システム（データセンター > 通知）に流れる。
+#
+# 使い方: homelab-health            … 通常の点検
+#         homelab-health --test     … 試験メールを 1 通送る（状態ファイルは書き換えない）
+#         homelab-health --dry-run  … 異常の一覧と、鮮度を見ているバックアップを出すだけ
+#                                     （メールも合図も送らず、状態ファイルも書き換えない）
+#
+# 設定は /etc/homelab-health/config（無ければ下の既定値）。ひな形は templates/pve/etc/homelab-health/config.example
+# 足す・直すときは /health-check-add の手順で。秘密（トークンなど）はこのスクリプトに書かず、ファイルから読む。
+#
+# 点検の項目:
+#   1. ハードウェア RAID（STORCLI を設定したときだけ）
+#   2. thin プールの使用率
+#   3. ファイルシステムの使用率とマウント
+#   4. 有効なストレージが active か
+#   5. バックアップの鮮度（/etc/pve/jobs.cfg の vzdump ジョブから自動で拾う）と、どのジョブにも入っていないゲスト
+#   6. failed になっている systemd のユニット
+set -u
+export LC_ALL=C
+
+case "${1:-}" in
+  ''|--test|--dry-run) ;;
+  *) echo "使い方: $0 [--test|--dry-run]" >&2; exit 2 ;;
+esac
+
+# --- 設定（/etc/homelab-health/config で上書きする） ---------------------------------
+THIN_POOLS="pve/data"   # 見る thin プール（VG/LV を空白区切り）。無ければ空に
+THIN_DATA_MAX=80        # Data の使用率（%）がこれ以上で異常
+THIN_META_MAX=70        # Metadata の使用率（%）がこれ以上で異常
+DISK_MOUNTS="/"         # 使用率とマウントを見るマウントポイント（空白区切り）
+DISK_MAX=85             # 使用率（%）がこれ以上で異常
+STORCLI=""              # MegaRAID などの storcli のフルパス（例: /opt/MegaRAID/storcli/storcli64）。空なら見ない
+RAID_DISKS=""           # RAID の物理ディスクの本数（数えるとき）。空なら数えない
+BACKUP_SLACK_HOURS=6    # バックアップの鮮度の閾値 = ジョブの間隔 + これ
+BACKUP_SKIP_VMIDS=""    # 「どのジョブにも入っていない」の判定から外す vmid（空白区切り。テンプレートなど）
+PING_URL_FILE=/etc/homelab-health/ping-url   # 外部の生存確認サービスの URL（任意。root だけが読める 600 で置く）
+STATE_DIR=/var/lib/homelab-health
+# shellcheck disable=SC1091
+[ -r /etc/homelab-health/config ] && . /etc/homelab-health/config
+
+HOST=$(hostname)
+NODE=$(hostname -s)
+problems=()
+add() { problems+=("$1"); }
+
+# --- 1. ハードウェア RAID ---------------------------------------------------------
+# smartd は RAID の配下のディスクを見ていないことが多いので、コントローラの道具で見る
+if [ -n "$STORCLI" ]; then
+  if vd=$("$STORCLI" /c0/vall show nolog 2>&1); then
+    found=0
+    while read -r id _ state _; do
+      found=1
+      [ "$state" = Optl ] || add "RAID: 仮想ドライブ $id が $state"
+    done < <(grep -E '^[0-9]+/[0-9]+ ' <<<"$vd")
+    [ "$found" = 1 ] || add "RAID: 仮想ドライブが見つからない"
+  else
+    add "RAID: storcli（仮想ドライブ）の実行に失敗"
+  fi
+  if pd=$("$STORCLI" /c0/eall/sall show nolog 2>&1); then
+    n=0
+    while read -r slot _ state _; do
+      n=$((n + 1))
+      case "$state" in Onln|GHS|DHS|JBOD) ;; *) add "RAID: ディスク $slot が $state" ;; esac
+    done < <(grep -E '^[0-9]+:[0-9]+ ' <<<"$pd")
+    if [ -n "$RAID_DISKS" ] && [ "$n" -ne "$RAID_DISKS" ]; then
+      add "RAID: 見えているディスクが $n 本（${RAID_DISKS} 本のはず）"
+    fi
+  else
+    add "RAID: storcli（物理ディスク）の実行に失敗"
+  fi
+fi
+
+# --- 2. thin プール --------------------------------------------------------------
+for lv in $THIN_POOLS; do
+  read -r data meta < <(lvs --noheadings -o data_percent,metadata_percent "$lv" 2>/dev/null | awk '{print $1, $2}')
+  if [ -z "${data:-}" ]; then
+    add "thin プール: $lv の使用率を取得できない"
+  else
+    awk -v v="$data" -v m="$THIN_DATA_MAX" 'BEGIN { exit !(v >= m) }' && add "thin プール: $lv の Data が ${data}%"
+    awk -v v="$meta" -v m="$THIN_META_MAX" 'BEGIN { exit !(v >= m) }' && add "thin プール: $lv の Meta が ${meta}%"
+  fi
+  data=""; meta=""
+done
+
+# --- 3. ファイルシステム -----------------------------------------------------------
+for mp in $DISK_MOUNTS; do
+  if ! mountpoint -q "$mp"; then
+    add "ディスク: $mp がマウントされていない"
+    continue
+  fi
+  p=$(df --output=pcent "$mp" | tail -1 | tr -dc 0-9)
+  [ -n "$p" ] && [ "$p" -ge "$DISK_MAX" ] && add "ディスク: $mp が ${p}%"
+done
+
+# --- 4. ストレージ ---------------------------------------------------------------
+# pvesm status の 3 列目（Status）。無効にしてあるストレージ（disabled）は見ない
+while read -r name _ status _; do
+  [ -z "$name" ] && continue
+  case "$status" in active|disabled) ;; *) add "ストレージ: $name が $status" ;; esac
+done < <(pvesm status 2>/dev/null | awk 'NR > 1')
+
+# --- 5. バックアップの鮮度 ---------------------------------------------------------
+# 見る対象は手書きにせず、/etc/pve/jobs.cfg の vzdump ジョブから拾う。
+#   - 閾値は、ジョブのスケジュールの次の 6 回のうち最大の間隔 + BACKUP_SLACK_HOURS
+#   - 最新のバックアップの時刻は、PVE の API（pvesh）でストレージの中身を見る。PBS のストレージも同じ形で見られるので、
+#     PBS の認証情報をこのスクリプトに持たせなくてよい
+#   - all 1 のジョブは全部のゲスト（exclude を除く）、pool のジョブはそのプールのゲストを対象にする
+#   - どのジョブにも入っていないゲストは、それ自体を異常にする（ゲストを作ってジョブに足し忘れたとき）
+SLACK=$((BACKUP_SLACK_HOURS * 3600))
+DEFAULT_LIMIT=$((30 * 3600))
+
+# スケジュール（PVE のジョブの書き方は systemd の calendar 形式に近い）の、次の 6 回のうち最大の間隔を秒で出す。
+# 読めなければ何も出さない。PVE 独自の書き方（/ の繰り返しなど）で意味が違うことがあるので、--dry-run の閾値を目で確かめる
+period_of() {
+  systemd-analyze calendar --iterations=6 "$1" 2>/dev/null |
+    awk '/Next elapse:|Iteration #/ { sub(/^[^:]*: /, ""); print $2, $3 }' |
+    while read -r d; do date -d "$d" +%s; done |
+    awk 'NR > 1 { g = $1 - p; if (g > m) m = g } { p = $1 } END { if (m > 0) print m }'
+}
+
+# ゲストの一覧（vmid と種類）
+declare -A kind=()
+for f in /etc/pve/lxc/*.conf; do [ -e "$f" ] && kind[$(basename "$f" .conf)]=ct; done
+for f in /etc/pve/qemu-server/*.conf; do [ -e "$f" ] && kind[$(basename "$f" .conf)]=vm; done
+
+pool_members() {  # プールの vmid を 1 行ずつ
+  pvesh get "/pools/$1" --output-format json 2>/dev/null | jq -r '(.members // [])[] | select(.vmid != null) | .vmid'
+}
+
+declare -A limit=()   # 「ストレージ|vmid」→ 何秒より古ければ異常か
+declare -A from=()    # 同じキー → 閾値の元にしたスケジュール
+declare -A injob=()   # vmid → どれかのジョブに入っている
+set_limit() {         # 同じ組が複数のジョブにあれば、短い方を使う
+  local k=$1 sec=$2 src=$3
+  if [ -z "${limit[$k]:-}" ] || [ "$sec" -lt "${limit[$k]}" ]; then limit[$k]=$sec; from[$k]=$src; fi
+}
+
+while IFS='|' read -r st sched vmids all pool excl; do
+  if [ -z "$st" ]; then
+    add "バックアップ: storage を書いていない vzdump のジョブがある（この点検では見ない）"
+    continue
+  fi
+  p=$(period_of "$sched")
+  if [ -n "$p" ]; then sec=$((p + SLACK)); else
+    add "バックアップ: ジョブのスケジュール「$sched」を読めない（30 時間で見る）"
+    sec=$DEFAULT_LIMIT
+  fi
+  ids=""
+  if [ "$all" = 1 ]; then
+    ids="${!kind[*]}"
+  elif [ -n "$pool" ]; then
+    ids=$(pool_members "$pool" | tr '\n' ' ')
+  else
+    ids=${vmids//,/ }
+  fi
+  for id in $ids; do
+    case ",$excl," in *",$id,"*) continue ;; esac
+    if [ -z "${kind[$id]:-}" ]; then
+      add "バックアップ: $st 宛てのジョブにある vmid $id のゲストが無い"
+      continue
+    fi
+    injob[$id]=1
+    set_limit "$st|$id" "$sec" "jobs.cfg「$sched」"
+  done
+done < <(awk '
+  function out() { if (head && en != "0") print st "|" sc "|" vm "|" al "|" pl "|" ex }
+  /^[a-z][a-z0-9-]*:/ { out(); head = ($1 == "vzdump:"); st = ""; vm = ""; sc = ""; en = "1"; al = "0"; pl = ""; ex = ""; next }
+  $1 == "storage"  { st = $2 }
+  $1 == "vmid"     { vm = $2 }
+  $1 == "enabled"  { en = $2 }
+  $1 == "all"      { al = $2 }
+  $1 == "pool"     { pl = $2 }
+  $1 == "exclude"  { ex = $2 }
+  $1 == "schedule" { $1 = ""; sub(/^ +/, ""); sc = $0 }
+  END { out() }' /etc/pve/jobs.cfg 2>/dev/null)
+
+# どのジョブにも入っていないゲスト
+for id in "${!kind[@]}"; do
+  case " $BACKUP_SKIP_VMIDS " in *" $id "*) continue ;; esac
+  # テンプレートは見ない
+  grep -q '^template: 1' "/etc/pve/$([ "${kind[$id]}" = ct ] && echo lxc || echo qemu-server)/$id.conf" 2>/dev/null && continue
+  [ -n "${injob[$id]:-}" ] || add "バックアップ: ${kind[$id]}/$id がどのバックアップのジョブにも入っていない"
+done
+
+# 鮮度を見る
+declare -A age=()
+now=$(date +%s)
+for k in "${!limit[@]}"; do
+  st=${k%%|*}; id=${k#*|}
+  if ! js=$(pvesh get "/nodes/$NODE/storage/$st/content" --content backup --vmid "$id" --output-format json 2>/dev/null); then
+    add "バックアップ: $st の中身を読めない（${kind[$id]}/$id）"
+    continue
+  fi
+  t=$(jq -r '[.[] | .ctime // 0] | max // 0' <<<"$js")
+  if [ -z "$t" ] || [ "$t" = 0 ] || [ "$t" = null ]; then
+    add "バックアップ: ${kind[$id]}/$id のバックアップが $st に見つからない"
+    continue
+  fi
+  a=$(((now - t) / 3600))
+  age[$k]=$a
+  [ $((now - t)) -gt "${limit[$k]}" ] && add "バックアップ: ${kind[$id]}/$id の $st の最新が ${a} 時間前"
+done
+
+# --- 6. failed になっているユニット ------------------------------------------------
+for u in $(systemctl --failed --no-legend --plain | awk '{ print $1 }'); do
+  add "systemd: $u が failed"
+done
+
+# --- 通知 ------------------------------------------------------------------------
+test_mode=0
+if [ "${1:-}" = --test ]; then
+  test_mode=1
+  add "テスト: 手動で送った試験メールです（実際の異常ではありません）"
+fi
+
+cur=""
+[ "${#problems[@]}" -gt 0 ] && cur=$(printf '%s\n' "${problems[@]}" | sort)
+
+# --dry-run: 一覧と、見ているバックアップと閾値を出して終わる（メール・合図・状態ファイルには触らない）
+if [ "${1:-}" = --dry-run ]; then
+  for k in "${!limit[@]}"; do
+    id=${k#*|}
+    printf '# 鮮度を見るバックアップ: %s の %s/%s（%s 時間。元: %s。最新は %s 時間前）\n' \
+      "${k%%|*}" "${kind[$id]:-?}" "$id" $((limit[$k] / 3600)) "${from[$k]}" "${age[$k]:-不明}"
+  done | sort
+  printf '%s\n' "${cur:-OK}"
+  exit 0
+fi
+
+mkdir -p "$STATE_DIR"
+prev=$(cat "$STATE_DIR/problems" 2>/dev/null || true)
+last=$(stat -c %Y "$STATE_DIR/last-mail" 2>/dev/null || echo 0)
+
+send=0
+if [ "$test_mode" = 1 ] || [ "$cur" != "$prev" ]; then
+  send=1
+elif [ -n "$cur" ] && [ $(($(date +%s) - last)) -ge 86400 ]; then
+  send=1
+fi
+
+if [ "$send" = 1 ]; then
+  if [ -n "$cur" ]; then
+    subject="[$HOST] homelab-health: ${#problems[@]} problem(s)"
+    body="異常があります（$(date '+%F %T')）:"$'\n'"$cur"
+  else
+    subject="[$HOST] homelab-health: all OK"
+    body="すべて正常に戻りました（$(date '+%F %T')）。直前の異常:"$'\n'"$prev"
+  fi
+  {
+    printf 'Subject: %s\n' "$subject"
+    printf 'MIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n\n'
+    printf '%s\n' "$body"
+  } | /usr/sbin/sendmail root
+  [ "$test_mode" = 1 ] || touch "$STATE_DIR/last-mail"
+fi
+
+[ "$test_mode" = 1 ] || printf '%s' "$cur" >"$STATE_DIR/problems"
+
+# 外部の生存確認（URL を置いたときだけ。異常があれば /fail を付ける。Better Stack・Healthchecks.io などの形）
+if [ "$test_mode" = 0 ] && [ -r "$PING_URL_FILE" ]; then
+  url=$(head -1 "$PING_URL_FILE")
+  [ -n "$cur" ] && url="$url/fail"
+  curl -fsS -m 10 --retry 3 -o /dev/null "$url" || true
+fi
+
+printf '%s\n' "${cur:-OK}"
+exit 0

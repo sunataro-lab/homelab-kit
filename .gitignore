@@ -1,0 +1,14 @@
+# 認証情報や実機から取得した config は git に入れない
+logs/*
+!logs/.gitkeep
+*.key
+*.pem
+id_*
+.claude/settings.local.json
+# 留守番モードの状態・記録・審査の依頼
+.claude/state/autopilot*
+# 自分の環境の情報（/setup が作る。公開のリポジトリに入れない）
+site/
+# 実機に置いたファイルの控え（環境の情報が入る。private のリポジトリで使うなら、この 2 行を外す）
+hosts/*
+!hosts/README.md

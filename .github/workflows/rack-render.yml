@@ -1,0 +1,63 @@
+# ラック図のレイアウト（apps/rack/layouts/*.json）を push したら、GitHub で見るための
+# 3D（STL）と絵（PNG）を作り直して、同じブランチにコミットする。
+# 見る場所: apps/rack/layouts/render/<名前>/（README に絵、<名前>.stl を開くと回して見られる）
+# 秘密は使わない（GITHUB_TOKEN でこのリポジトリにコミットするだけ）。外に公開もしない
+name: ラック図を描き直す
+
+on:
+  push:
+    paths:
+      - 'apps/rack/layouts/*.json'
+      - 'apps/rack/*.js'
+      - 'apps/rack/index.html'
+      - 'apps/rack/tools/**'
+      - '.github/workflows/rack-render.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rack-render-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Playwright と Chromium を入れる
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: 試験（シミュレーション・型・STL）
+        run: node --test apps/rack/test/sim.test.js apps/rack/test/tools.test.js
+
+      - name: STL と絵を作る
+        run: node apps/rack/tools/render_layouts.js
+
+      - name: 変わっていればコミットする
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/rack/layouts/render
+          if git diff --cached --quiet; then
+            echo '絵と STL に変化なし'
+            exit 0
+          fi
+          git commit -m "ラック図: レイアウトの 3D（STL）と絵を作り直す（${GITHUB_SHA::7} から）"
+          for i in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 5))
+          done
+          echo 'push できなかった' >&2
+          exit 1

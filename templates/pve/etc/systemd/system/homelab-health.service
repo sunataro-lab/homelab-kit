@@ -1,0 +1,10 @@
+# 自宅鯖の定期点検。中身は /usr/local/sbin/homelab-health
+[Unit]
+Description=自宅鯖の定期点検（異常があれば root 宛てにメール）
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-health
+Nice=10

@@ -1,0 +1,10 @@
+# 毎時 17 分（バックアップのジョブがよく始まる 00 分 / 30 分を避ける。自分のジョブの時刻に合わせて変える）
+[Unit]
+Description=自宅鯖の定期点検（毎時 17 分）
+
+[Timer]
+OnCalendar=*-*-* *:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

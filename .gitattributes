@@ -1,0 +1,6 @@
+# 改行コードを端末（デスクトップ / ノート PC）に依存させない。
+# core.autocrlf の設定が端末ごとに違っても、ここで固定する。
+* text=auto eol=lf
+
+# PowerShell は CRLF のまま（Windows PowerShell 5.1 で確実に読ませるため）
+*.ps1 text eol=crlf

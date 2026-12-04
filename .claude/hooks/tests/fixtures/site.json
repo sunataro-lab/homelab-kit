@@ -1,0 +1,10 @@
+{
+  "hosts": [
+    { "alias": "pve1", "role": "pve" },
+    { "alias": "pbs1", "role": "pbs" },
+    { "alias": "app1", "role": "guest" },
+    { "alias": "app2", "role": "guest" },
+    { "alias": "router1", "role": "router" }
+  ],
+  "backup_dirs": ["/mnt/data/backup"]
+}

@@ -1,0 +1,20 @@
+# homelab-health の設定（/etc/homelab-health/config に置く。root:root 644）
+# 書かなかった項目は、スクリプトの既定値になる。値は自分の環境に合わせる
+
+# 見る thin プール（VG/LV を空白区切り）。LVM-thin を使っていなければ空に
+THIN_POOLS="pve/data"
+THIN_DATA_MAX=80
+THIN_META_MAX=70
+
+# 使用率とマウントを見るマウントポイント（空白区切り）。データ用のディスクがあれば足す
+DISK_MOUNTS="/"
+DISK_MAX=85
+
+# MegaRAID などのハードウェア RAID があれば、storcli のフルパスと物理ディスクの本数
+#STORCLI=/opt/MegaRAID/storcli/storcli64
+#RAID_DISKS=3
+
+# バックアップの鮮度の閾値 = ジョブの間隔 + これ（時間）
+BACKUP_SLACK_HOURS=6
+# 「どのジョブにも入っていない」の判定から外す vmid（空白区切り。わざとバックアップしないもの）
+BACKUP_SKIP_VMIDS=""

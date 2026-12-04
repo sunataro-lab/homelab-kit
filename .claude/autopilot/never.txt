@@ -1,0 +1,58 @@
+# 留守番モードで「審査にかけず、必ず保留にする」コマンドの一覧
+#
+# 書式: 1 行に「区分<TAB>正規表現（grep -E）」。# で始まる行と空行は読まない。
+# 当てる先: コマンドの全文と、ssh に標準入力で渡すスクリプト（< /c/…/x.sh）の中身。行ごとに当てる。
+# ここに当たったものは、審査役（claude -p）を呼ばずに拒否し、エージェントに「保留」と返す。
+#
+# この一覧を書き換えると、入れている留守番モードは止まる（on.sh が控えたハッシュと合わなくなるため）。
+# 書き換えたら、もう一度 on.sh で入れ直す。
+#
+# 既定では、ネットワーク・ホストの再起動・ストレージも必ず保留にしてある（安全側）。審査役に任せたい区分は、行頭に # を付ける。
+# 別名や VMID の入った行（<…> や pve1 / 101 の例）は無効にしてある。自分の環境に合わせて直してから # を外す。
+# 認証情報は CLAUDE.md の絶対ルール 1 と既知の罠（コンテナの認証情報を写すコマンド）なので、いつでも必ず保留。
+
+# ===== 認証情報（いつでも） =====
+認証情報	(^|[^[:alnum:]_])\.env([^[:alnum:]_]|$)
+認証情報	config\.php
+認証情報	/priv/
+認証情報	storage\.cfg
+認証情報	docker[[:space:]]+inspect
+認証情報	docker[[:space:]]+(compose[[:space:]]+)?exec[^;&|]*[[:space:]](env|printenv)([[:space:]]|$)
+認証情報	\bprintenv\b
+認証情報	docker[[:space:]]+compose[^;&|]*[[:space:]]config([[:space:]]|$)
+認証情報	id_(ed25519|rsa|ecdsa)
+認証情報	encryption-key|keyfile|PBS_PASSWORD|\.enc\b
+認証情報	\b(passwd|chpasswd)\b
+認証情報	pveum[^;&|]*\btoken\b
+認証情報	tailscale[^;&|]*\b(authkey|auth-key)\b
+
+# ===== ネットワーク（既定で必ず保留。審査役に任せるなら # を付ける） =====
+#ネットワーク	<ルータの別名>
+ネットワーク	\b(ufw|iptables|ip6tables|nft|ebtables)\b
+ネットワーク	pve-firewall|/etc/pve/firewall
+ネットワーク	/etc/network/interfaces|\bif(up|down|reload)\b
+ネットワーク	\bip[[:space:]]+(link|addr|address|route|rule|neigh)[[:space:]]+(set|add|del|delete|change|replace|flush)\b
+ネットワーク	\btailscale[[:space:]]+(up|down|set|logout|login|serve|funnel)\b
+ネットワーク	\b(qm|pct)[[:space:]]+set[^;&|]*[[:space:]]-{1,2}net[0-9]
+ネットワーク	\bsysctl[^;&|]*[[:space:]](-w|--write|-p|--load)\b
+ネットワーク	docker-user
+
+# ===== ホストの再起動・停止（同上） =====
+#ホストの再起動	(pve1|pbs1)[[:space:]]+((sudo|nohup|env)[[:space:]]+)*(systemctl[[:space:]]+)?(reboot|poweroff|halt|shutdown|kexec)\b
+ホストの再起動	^[[:space:]]*(sudo[[:space:]]+)?(systemctl[[:space:]]+)?(reboot|poweroff|halt|shutdown|kexec)\b
+#ホストの再起動	(pve1|pbs1)[[:space:]]+((sudo|env)[[:space:]]+)*apt(-get)?[[:space:]][^;&|]*\b(full-upgrade|dist-upgrade)\b
+ホストの再起動	\b(proxmox-boot-tool|update-grub)\b
+
+# ===== 止めたくないゲスト（公開サービスなど）の停止（同上。VMID と別名は自分の環境に合わせる） =====
+#公開ゲストの停止	\b(qm|pct)[[:space:]]+(stop|shutdown|reboot|reset|suspend|hibernate)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*(101)\b
+#公開ゲストの停止	<公開ゲストの別名>
+#公開ゲストの停止	qm[[:space:]]+guest[[:space:]]+exec[[:space:]]+101\b
+
+# ===== ストレージ・権限（同上） =====
+ストレージ	\b(lv|vg|pv)(remove|reduce|resize|extend|create|change|rename)\b
+ストレージ	storcli64?[^;&|]*[[:space:]](set|start|stop|add|pause|resume|suspend|flush|transform|expand|compare|import)\b
+ストレージ	\b(chmod|chown|chgrp|setfacl)\b[^;&|]*(/mnt/data|/mnt/datastore)
+ストレージ	\b(qm|pct)[[:space:]]+(delsnapshot|rollback|move[-_]disk|move[-_]volume|resize|unlink)\b
+ストレージ	\bpvesm[[:space:]]+(add|set|remove|free|alloc|prune-backups)\b
+ストレージ	proxmox-backup-(manager|client)[^;&|]*\b(remove|forget|prune)\b
+ストレージ	\bumount\b|/etc/fstab

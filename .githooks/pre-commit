@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# 認証情報のコミット止め — git pre-commit フック
+#
+# このリポジトリを GitHub に push するとき、一度 push した秘密は
+# 履歴から消しきれないので、ステージされた「追加行」をコミット前に検査する。
+#
+# 有効化（clone した端末ごとに 1 回）:
+#   git config core.hooksPath .githooks
+#
+# 誤検知で止まったときは、中身を確認したうえで:
+#   git commit --no-verify
+
+set -uo pipefail
+
+# このファイル自身はパターンを含むので検査対象から外す
+SELF=".githooks/pre-commit"
+
+PATTERNS=(
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'          # SSH / TLS の秘密鍵
+  'tskey-[a-z]+-'                               # Tailscale の auth key / API key
+  'PVEAPIToken='                                # Proxmox API トークン
+  '(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}'      # GitHub トークン
+  'github_pat_[A-Za-z0-9_]{20,}'
+  'sk-ant-[A-Za-z0-9_-]{10,}'                   # Anthropic API キー
+  '(secret|ntn)_[A-Za-z0-9]{30,}'               # Notion インテグレーショントークン
+  'PrivateKey[[:space:]]*='                     # WireGuard
+  'pre-shared-key[[:space:]]+text'              # YAMAHA RTX の IPsec 事前共有鍵
+  '(login|administrator)[[:space:]]+password[[:space:]]+(encrypted[[:space:]]+)?[^[:space:]<（]' # YAMAHA RTX のパスワード
+  'pp[[:space:]]+auth[[:space:]]+myname'        # YAMAHA RTX の PPPoE 認証情報
+  '(password|passwd|pwd|api[_-]?key|secret|token)[[:space:]]*[:=][[:space:]]*[^[:space:]<（]' # key=value 形式
+)
+
+found=0
+while IFS= read -r file; do
+  [ "$file" = "$SELF" ] && continue
+  added="$(git diff --cached -U0 --no-color -- "$file" | grep -E '^\+' | grep -vE '^\+\+\+ ')"
+  [ -z "$added" ] && continue
+  for pat in "${PATTERNS[@]}"; do
+    hits="$(printf '%s\n' "$added" | grep -inE -e "$pat")"
+    if [ -n "$hits" ]; then
+      found=1
+      echo "【秘密情報チェック】${file}: パターン /${pat}/ に一致" >&2
+      # 値そのものを端末やログに残さないよう、先頭だけ表示する
+      printf '%s\n' "$hits" | cut -c1-40 | sed 's/$/ …/' >&2
+    fi
+  done
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+if [ "$found" -ne 0 ]; then
+  cat >&2 <<'EOF'
+
+認証情報らしき行が含まれているため、コミットを中止しました。
+- 本物なら: ファイルから取り除き、保管場所の名前だけを書く（CLAUDE.md 絶対ルール 1）
+- 誤検知なら: 内容を確認のうえ git commit --no-verify
+EOF
+  exit 1
+fi
+exit 0
