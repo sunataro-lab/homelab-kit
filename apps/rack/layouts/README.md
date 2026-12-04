@@ -2,13 +2,13 @@
 
 ラック図のアプリ（`apps/rack/`）で書き出した JSON の置き場所。実物に合わせた配置ができたら、ここに保存してコミットし、push する。
 
-push すると、GitHub Actions（`.github/workflows/rack-render.yml`）が **`render/<名前>/`** を作り直して、同じブランチにコミットする。
+描き直しを入れていれば、push すると GitHub Actions（`.github/workflows/rack-render.yml`）が **`render/<名前>/`** を作り直して、同じブランチにコミットする。**描き直しは既定でオフ。** 使うときは、リポジトリの Settings > Secrets and variables > Actions > Variables に `RACK_RENDER` = `on` を足す（Actions の画面の Run workflow で 1 回だけ動かすこともできる）。
 
 - `render/<名前>/README.md` … 色つきの絵（立体・正面・背面・左右の側面）、機器の一覧、確認の結果
 - `render/<名前>/<名前>.stl` … 3D。GitHub でこのファイルを開くと、画面の中でドラッグして回し、ホイールで拡大できる（色は付かない）
 - `render/README.md` … レイアウトの一覧
 
-リポジトリは private のまま。GitHub Pages のような外に公開するものは使わない（IP やフィルタの規則が入っているため）。
+自分の配置を置くリポジトリは private にする。GitHub Pages のような外に公開するものは使わない（IP やフィルタの規則が入っているため）。
 
 ## 手順
 
@@ -17,7 +17,7 @@ push すると、GitHub Actions（`.github/workflows/rack-render.yml`）が **`r
 
    **`rack-<名前>-<年月日>-<時分秒>.json`**（例: `rack-home-20261031-145800.json`。時刻は保存した端末の時計。JSON の中にも `layoutName` と `savedAt` が入る）
 
-3. 手元の端末の Git Bash で、リポジトリのフォルダから次を動かす。いちばん新しいレイアウトを `apps/rack/layouts/<名前>.json` に取り込み、commit・push し、GitHub Actions の描き直しを待って取り込むまでを自動で行う（Claude には「ラック図を push して」＝ `/rack-push`）
+3. 手元の端末の Git Bash で、リポジトリのフォルダから次を動かす。いちばん新しいレイアウトを `apps/rack/layouts/<名前>.json` に取り込み、commit・push するまでを自動で行う。描き直しを入れているなら `--wait` を付けると、描き直しを待って取り込む（Claude には「ラック図を push して」＝ `/rack-push`）
 
    ```bash
    bash apps/rack/tools/push_layout.sh

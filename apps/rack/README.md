@@ -14,7 +14,7 @@
 
 ## GitHub で見る（レイアウトを push したら 3D と絵ができる）
 
-「保存・読込」→「ファイルに保存」で `rack-<名前>-<年月日>-<時分秒>.json` を保存し、手元の端末で `bash apps/rack/tools/push_layout.sh` を動かすと、`apps/rack/layouts/<名前>.json` に取り込んで push する（`/rack-push`）。push すると GitHub Actions（`.github/workflows/rack-render.yml`）が `apps/rack/layouts/render/<名前>/` に次のものを作り、同じブランチにコミットする。スクリプトはそれを待って取り込む。
+「保存・読込」→「ファイルに保存」で `rack-<名前>-<年月日>-<時分秒>.json` を保存し、手元の端末で `bash apps/rack/tools/push_layout.sh` を動かすと、`apps/rack/layouts/<名前>.json` に取り込んで push する（`/rack-push`）。描き直しを入れていれば、push すると GitHub Actions（`.github/workflows/rack-render.yml`）が `apps/rack/layouts/render/<名前>/` に次のものを作り、同じブランチにコミットする（`--wait` を付けるとスクリプトがそれを待って取り込む）。**描き直しは既定でオフ。** 入れるには、リポジトリの Actions の変数 `RACK_RENDER` を `on` にする。
 
 - `<名前>.stl`: 3D。GitHub でこのファイルを開くと、画面の中で回して見られる（GitHub の 3D ファイルの表示。色は付かない）
 - `3d.png`・`front.png`・`rear.png`・`left.png`・`right.png`: アプリで描いた色つきの絵
@@ -81,7 +81,7 @@ python3 apps/rack/build_data.py
 | `sim.js` | シミュレーション（リンク・L2・経路・電源・確認。画面に依存しない） |
 | `homelab-network.js` | `diagrams/network.json` の写し（`build_data.py` で作る） |
 | `tools/export_stl.js` | レイアウトを 3D の STL にする（ラック・機器の箱・ケーブルの管・床） |
-| `tools/push_layout.sh` | 保存したレイアウトを `layouts/<名前>.json` に取り込み、commit・push し、Actions の描き直しを取り込む（Git Bash。`--watch` で保存するたびに） |
+| `tools/push_layout.sh` | 保存したレイアウトを `layouts/<名前>.json` に取り込み、commit・push する。`--wait` で Actions の描き直しを待って取り込む（Git Bash。`--watch` で保存するたびに） |
 | `tools/render_layouts.js` | `layouts/*.json` から STL・絵・README を `layouts/render/` に作る（GitHub Actions が動かす。絵は Playwright） |
 | `test/tools.test.js` | STL の書き出し（ケーブルの線がはみ出さないか・管の形）、置いてあるレイアウト、保存するファイル名、push_layout.sh の試験（7 件） |
 | `test/sim.test.js` | シミュレーションと型の試験（`node --test apps/rack/test/sim.test.js`、44 件） |

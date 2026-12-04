@@ -11,7 +11,7 @@ argument-hint: [ファイル | --watch]
 | もの | 場所 |
 |---|---|
 | 取り込み先 | `apps/rack/layouts/<名前>.json`（名前ごとに 1 つ。履歴は git に残る） |
-| 描き直し | `.github/workflows/rack-render.yml`（push すると GitHub Actions が動く） |
+| 描き直し | `.github/workflows/rack-render.yml`（既定でオフ。リポジトリの変数 `RACK_RENDER` が `on` のときだけ、push で GitHub Actions が動く） |
 | 見る場所 | GitHub の `apps/rack/layouts/render/<名前>/`（README に絵、`<名前>.stl` を開くと回して見られる） |
 | 手順の本体 | `apps/rack/tools/push_layout.sh` |
 
@@ -40,7 +40,7 @@ bash apps/rack/tools/push_layout.sh
 4. `apps/rack/layouts/<名前>.json` に写し、そのファイルだけを `git add`
 5. `.githooks/pre-commit`（認証情報の検査）を通してから、そのファイルだけをコミット
 6. いまのブランチに push（失敗したら取り込み直して 3 回まで）
-7. GitHub Actions のコミットを最大 5 分待ち、`git pull` で絵と STL を取り込む
+7. `--wait` を付けたとき（または手元で `RACK_RENDER=on`）だけ、GitHub Actions のコミットを最大 5 分待ち、`git pull` で絵と STL を取り込む。描き直しを入れているかは `gh variable get RACK_RENDER` で見られる
 
 ## 2. 結果を伝える
 
@@ -59,4 +59,4 @@ bash apps/rack/tools/push_layout.sh
 
 - ダウンロードのフォルダは、Windows のユーザーの `Downloads`（`$USERPROFILE/Downloads`）を見る。ダウンロードの場所を変えている（OneDrive など）なら `RACK_DOWNLOADS=/c/Users/<名前>/<フォルダ>` を付けて動かす
 - push は、いまいるブランチに行う。main 以外なら、絵もそのブランチにできる
-- GitHub Actions の描き直しは 1 分ほど
+- GitHub Actions の描き直しは既定でオフ。入れているときは 1 分ほど

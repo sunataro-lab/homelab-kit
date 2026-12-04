@@ -2,6 +2,9 @@
 # 3D（STL）と絵（PNG）を作り直して、同じブランチにコミットする。
 # 見る場所: apps/rack/layouts/render/<名前>/（README に絵、<名前>.stl を開くと回して見られる）
 # 秘密は使わない（GITHUB_TOKEN でこのリポジトリにコミットするだけ）。外に公開もしない
+#
+# 既定はオフ。push で動かすには、リポジトリの Settings > Secrets and variables > Actions > Variables に
+# RACK_RENDER = on を足す。手で動かす（Actions の画面の Run workflow）ときは、変数が無くても動く
 name: ラック図を描き直す
 
 on:
@@ -23,6 +26,7 @@ concurrency:
 
 jobs:
   render:
+    if: github.event_name == 'workflow_dispatch' || vars.RACK_RENDER == 'on'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

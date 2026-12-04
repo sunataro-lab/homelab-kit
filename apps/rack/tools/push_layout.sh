@@ -9,7 +9,9 @@
 #   bash apps/rack/tools/push_layout.sh <ファイル>    そのファイルを取り込む
 #   bash apps/rack/tools/push_layout.sh --watch     ダウンロードのフォルダを見張り、保存されるたびに取り込む（Ctrl+C で止める）
 # 付けられるもの:
-#   --no-wait   GitHub Actions の描き直しを待たない
+#   --wait      GitHub Actions の描き直しを待って取り込む（既定は待たない。描き直しは既定でオフのため。
+#               リポジトリの変数 RACK_RENDER=on で描き直しを入れたら、これを付けるか、手元で RACK_RENDER=on を置く）
+#   --no-wait   待たない（既定）
 #   --dry-run   何をするかを出すだけで、ファイルも git も触らない
 #   --force     リポジトリにあるものより古いレイアウトでも上書きする
 # ダウンロードのフォルダは RACK_DOWNLOADS で変えられる（既定: Windows のユーザーの Downloads、無ければ ~/Downloads）。
@@ -20,7 +22,8 @@
 set -uo pipefail
 
 RE='^rack-([A-Za-z0-9_-]{1,40})-([0-9]{8})-([0-9]{6})\.json$'
-WAIT=1
+WAIT=0
+[[ ${RACK_RENDER:-} == on ]] && WAIT=1
 DRY=0
 FORCE=0
 WATCH=0
@@ -33,6 +36,7 @@ die() { echo "止めた: $*" >&2; exit 1; }
 for a in "$@"; do
   case "$a" in
     --watch) WATCH=1 ;;
+    --wait) WAIT=1 ;;
     --no-wait) WAIT=0 ;;
     --dry-run) DRY=1 ;;
     --force) FORCE=1 ;;
