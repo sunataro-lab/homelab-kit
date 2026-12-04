@@ -33,7 +33,7 @@ pvesm status
 
 # 有効なストレージごとに、バックアップ・ISO・テンプレートの中身（ディスクイメージは除く）
 for st in $(pvesm status 2>/dev/null | awk 'NR > 1 && $3 == "active" { print $1 }'); do
-  sec "ストレージの中身: $st（バックアップ・ISO・テンプレート）"
+  sec "ストレージの中身: ${st}（バックアップ・ISO・テンプレート）"
   pvesm list "$st" 2>/dev/null | awk 'NR == 1 || $3 ~ /^(backup|iso|vztmpl)$/'
 done
 

@@ -57,7 +57,7 @@ if [ -f "$SITE_JSON" ]; then
   case "$RO_HOSTS_JSON" in
     '['*']') ;;
     *) command -v jq >/dev/null 2>&1 || block "jq が見つからず、コマンドを判定できません。入れてください（Windows: winget install --id jqlang.jq -e、Mac: brew install jq）。"
-       block "site/site.json を JSON として読めません（$SITE_JSON）。直すか、/setup で作り直してください。" ;;
+       block "site/site.json を JSON として読めません（${SITE_JSON}）。直すか、/setup で作り直してください。" ;;
   esac
   while IFS= read -r d; do
     d="${d%$'\r'}"

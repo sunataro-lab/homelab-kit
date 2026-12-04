@@ -146,7 +146,7 @@ while IFS='|' read -r st sched vmids all pool excl; do
   fi
   p=$(period_of "$sched")
   if [ -n "$p" ]; then sec=$((p + SLACK)); else
-    add "バックアップ: ジョブのスケジュール「$sched」を読めない（30 時間で見る）"
+    add "バックアップ: ジョブのスケジュール「${sched}」を読めない（30 時間で見る）"
     sec=$DEFAULT_LIMIT
   fi
   ids=""
@@ -164,7 +164,7 @@ while IFS='|' read -r st sched vmids all pool excl; do
       continue
     fi
     injob[$id]=1
-    set_limit "$st|$id" "$sec" "jobs.cfg「$sched」"
+    set_limit "$st|$id" "$sec" "jobs.cfg「${sched}」"
   done
 done < <(awk '
   function out() { if (head && en != "0") print st "|" sc "|" vm "|" al "|" pl "|" ex }
@@ -192,7 +192,7 @@ now=$(date +%s)
 for k in "${!limit[@]}"; do
   st=${k%%|*}; id=${k#*|}
   if ! js=$(pvesh get "/nodes/$NODE/storage/$st/content" --content backup --vmid "$id" --output-format json 2>/dev/null); then
-    add "バックアップ: $st の中身を読めない（${kind[$id]}/$id）"
+    add "バックアップ: $st の中身を読めない（${kind[$id]}/${id}）"
     continue
   fi
   t=$(jq -r '[.[] | .ctime // 0] | max // 0' <<<"$js")

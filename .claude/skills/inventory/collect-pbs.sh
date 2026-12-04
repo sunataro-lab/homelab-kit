@@ -16,7 +16,7 @@ proxmox-backup-manager datastore list
 # データストアごとに、使用率と、vm / ct / host の下のグループ名
 while IFS=' ' read -r name path; do
   [ -n "$path" ] || continue
-  sec "データストア $name（$path）"
+  sec "データストア ${name}（${path}）"
   df -h "$path"
   for t in vm ct host; do
     printf -- '--- %s\n' "$t"

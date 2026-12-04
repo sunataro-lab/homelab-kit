@@ -21,7 +21,7 @@ case "$os" in
   Linux) kind=linux ;;
   *) kind=unknown ;;
 esac
-echo "端末: $kind（uname -s = $os、hostname = $(hostname 2>/dev/null || echo 不明)）"
+echo "端末: ${kind}（uname -s = ${os}、hostname = $(hostname 2>/dev/null || echo 不明)）"
 echo
 
 echo "■ 必須"
@@ -43,7 +43,7 @@ fi
 if command -v shfmt >/dev/null 2>&1; then
   v="$(shfmt --version 2>/dev/null | tr -d '\r')"
   pass "shfmt $v"
-  case "$v" in v3.14.*|3.14.*) ;; *) note "shfmt の版が 3.14 ではない（$v）" "ガードの試験は 3.14.1 で確かめてある。違う版なら bash .claude/hooks/tests/run.sh で確かめる" ;; esac
+  case "$v" in v3.14.*|3.14.*) ;; *) note "shfmt の版が 3.14 ではない（${v}）" "ガードの試験は 3.14.1 で確かめてある。違う版なら bash .claude/hooks/tests/run.sh で確かめる" ;; esac
 else
   case "$kind" in
     windows) fail "shfmt が無い（無いとガードが Bash を全部止める）" "winget install --id mvdan.shfmt -e" ;;
